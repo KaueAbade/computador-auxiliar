@@ -24,15 +24,7 @@ class Camera:
         self.camera.stop()
 
     def capture_image(self, filename):
-        distorted_array = self.camera.capture_array()
-        distorted_array = cv2.cvtColor(distorted_array, cv2.COLOR_RGB2BGR)
-        
-        if (self.mtx is not None) and (self.dist is not None):
-            undistorted_array = cv2.undistort(distorted_array, self.mtx, self.dist, None, None)
-            cv2.imwrite(filename, undistorted_array)
-
-        else:
-            cv2.imwrite(filename, distorted_array)
+        cv2.imwrite(capture_array())
 
     def capture_array(self):
         distorted_array = self.camera.capture_array()
