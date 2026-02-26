@@ -1,0 +1,5 @@
+[dependency-groups]
+dev = [
+    "opencv-contrib-python>=4.13.0.92",
+    "pymavlink>=2.4.49",
+]
