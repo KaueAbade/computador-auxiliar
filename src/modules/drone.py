@@ -328,7 +328,8 @@ class Drone:
     
     def get_altitude(self, timeout=default_timeout):
         """
-        Obtém a altitude atual do drone em metros, aguardando uma mensagem GLOBAL_POSITION_INT dentro do timeout especificado.
+        Obtém a altitude atual do drone em metros relativa a altitude de lancamento, aguardando uma
+        mensagem GLOBAL_POSITION_INT dentro do timeout especificado.
         
         Recebe:
         - timeout: tempo máximo para aguardar a mensagem de altitude, em segundos (padrão: 30)
