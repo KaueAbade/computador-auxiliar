@@ -16,7 +16,7 @@ def main():
 
         try:
             drone.await_altitude(altitudeTeste)
-            print("Drone atingiu a altitude de decolagem.")
+            print("Drone atingiu a altitude desejada na decolagem.")
         except DroneTimeout as e:
             print("Aviso: %s" % e)
 
@@ -29,6 +29,7 @@ def main():
         except DroneTimeout as e:
             print("Aviso: %s" % e)
 
+        drone.set_mode(drone.mode.STABILIZE) # Modo de voo padrão
         drone.disarm()
         print("Drone desarmado. Conexão encerrada.")
 
