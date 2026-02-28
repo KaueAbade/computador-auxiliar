@@ -1,61 +1,37 @@
-from pymavlink import mavutil
+from modules.drone import *
 
 altitudeTeste = 5  # Altitude de decolagem em metros
 
 def main():
-    mavlink = mavutil.mavlink_connection('tcp:127.0.0.1:5762')
-    mavlink.wait_heartbeat()
-    mavlinkHeartbeat = mavlink.recv_match(type='HEARTBEAT', blocking=True)
-    print("Conexão mavlink estabelecida (address %s heartbeat %u)" % (mavlink.address, mavlinkHeartbeat.type))
+    try:
+        # Conectar o drone
+        drone = Drone("tcp:127.0.0.1:5762")
+        print("Conexão estabelecida com o drone via %s (system %u component %u)" % (drone.info.connection_string, drone.info.target_system, drone.info.target_component))
+        
+        drone.arm()
+        drone.set_mode(drone.mode.GUIDED)
+        
+        print("Drone armado e no modo GUIDED. Decolando...")
+        drone.takeoff(altitudeTeste)
 
-    mavlink.set_mode_apm('GUIDED')
-    print("Modo de voo alterado para GUIDED")
+        try:
+            drone.await_altitude(altitudeTeste)
+            print("Drone atingiu a altitude de decolagem.")
+        except DroneTimeout as e:
+            print("Aviso: %s" % e)
 
-    mavlink.arducopter_arm()
-    mavlink.motors_armed_wait()
-    print("Motores armados")
+        drone.land()
+        print("Comando de pouso enviado. Aguardando o drone pousar...")
 
-    # Comando de decolagem para 10 metros de altitude
-    mavlink.mav.command_long_send(
-        mavlink.target_system,
-        mavlink.target_component,
-        mavutil.mavlink.MAV_CMD_NAV_TAKEOFF,
-        0,              # confirmacão
-        0, 0, 0, 0,     # params 1-4 (não usados)
-        0, 0,           # params 5-6 (não usados)
-        altitudeTeste   # altitude de decolagem
-    )
-    print("Comando de decolagem enviado")
+        try:
+            drone.await_altitude(0)
+            print("Drone pousou com sucesso.")
+        except DroneTimeout as e:
+            print("Aviso: %s" % e)
 
-    # Check altitude atual
-    while True:
-        print("Verificando altitude atual...")
-        msg = mavlink.recv_match(type='GLOBAL_POSITION_INT', blocking=True)
-        altitudeAtual = msg.relative_alt / 1000.0  # Altitude em metros
-        print("Altitude atual: %.2f m" % altitudeAtual)
-        if altitudeAtual >= altitudeTeste - 0.5:  # Verifica se atingiu a altitude de decolagem
-            print("Altitude de decolagem atingida")
-            break
+    except DroneError as e:
+        print("Erro: %s" % e)
 
-    # Comando de pouso
-    mavlink.mav.command_long_send(
-        mavlink.target_system,
-        mavlink.target_component,
-        mavutil.mavlink.MAV_CMD_NAV_LAND,
-        0,              # confirmação
-        0, 0, 0, 0,     # params 1-4 (não usados)
-        0, 0,           # params 5-6 (não usados)
-        0               # altitude de pouso (usar a altitude atual)
-    )
-    print("Comando de pouso enviado")
-
-    while True:
-        msg = mavlink.recv_match(type='GLOBAL_POSITION_INT', blocking=True)
-        altitudeAtual = msg.relative_alt / 1000.0  # Altitude em metros
-        print("Altitude atual: %.2f m" % altitudeAtual)
-        if altitudeAtual <= 0.5:  # Verifica se o drone pousou
-            print("Drone pousado")
-            break
 
 if __name__ == "__main__":
     main()
