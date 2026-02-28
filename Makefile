@@ -9,7 +9,11 @@ help:
 venv:
 	uv venv
 
-run: venv
+run:
+	if [ ! -d ".venv" ]; then \
+		echo "Ambiente virtual não encontrado. Criando..."; \
+		make venv; \
+	fi
 	uv run python src/main.py
 
 clean:
