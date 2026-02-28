@@ -98,6 +98,35 @@ class Drone:
                 return
             
         raise DroneTimeout("Timeout excedido ao tentar armar os motores")
+    
+    def disarm(self, timeout=default_timeout):
+        """
+        Envia um comando de Disarm para o drone e espera um timeout em segundos ou até que os
+        motores sejam desarmados.
+
+        Recebe:
+        - timeout: tempo máximo para aguardar os motores desarmarem, em segundos (padrão: 30)
+
+        Levanta:
+        - CommandRejected: se o comando de desarmamento for rejeitado pelo drone.
+        - DroneTimeout: se os motores não forem desarmados dentro do timeout.
+        """
+        self.connection.arducopter_disarm()
+        msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
+        if msg is None:
+            raise DroneTimeout("Timeout excedido ao aguardar confirmação de recebimento do comando de desarmamento")
+        
+        if msg.result != mavutil.mavlink.MAV_RESULT_ACCEPTED:
+            raise CommandRejected("Comando de desarmamento rejeitado")
+
+        """ Espera até que os motores estejam desarmados ou até que o timeout seja atingido """
+        start_time = time()
+        while time() < start_time + timeout:
+            _ = self.connection.wait_heartbeat()
+            if not self.connection.motors_armed():
+                return
+            
+        raise DroneTimeout("Timeout excedido ao tentar desarmar os motores")
 
     def set_mode(self, mode, timeout=default_timeout):
         """
@@ -222,6 +251,43 @@ class Drone:
             raise CommandRejected("Comando de pouso rejeitado")
 
         if msg.command == mavutil.mavlink.MAV_CMD_NAV_LAND:
+            return
+
+        raise UnexpectedResponse("ACK inesperado para comando %d" % msg.command)
+    
+    def return_to_launch(self, timeout=default_timeout):
+        """
+        Envia um comando de retorno ao local de lançamento (RTL) para o drone e aguarda uma confirmação,
+        este método não aguarda o drone retornar.
+
+        Recebe:
+        - timeout: tempo máximo para aguardar a confirmação do comando de RTL, em segundos
+
+        Levanta:
+        - NotArmed: se os motores não estiverem armados.
+        - CommandRejected: se o comando for rejeitado.
+        - DroneTimeout: se o timeout for excedido.
+        """
+
+        """ Verifica se os motores estão armados antes de enviar o comando de RTL """
+        if not self.connection.motors_armed():
+            raise NotArmed()
+        
+        """ Envia o comando de RTL para o drone """
+        self.connection.set_mode_rtl()
+
+        """
+        Verifica se o comando de RTL foi aceito dentro do timeout especificado
+        mas não espera até que o drone retorne completamente, apenas verifica se o comando foi aceito
+        """
+        msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
+        if msg is None:
+            raise DroneTimeout("Timeout excedido ao aguardar confirmação de retorno ao local de lançamento")
+
+        if msg.result != mavutil.mavlink.MAV_RESULT_ACCEPTED:
+            raise CommandRejected("Comando de retorno ao local de lançamento rejeitado")
+
+        if msg.command == mavutil.mavlink.MAV_CMD_NAV_RETURN_TO_LAUNCH:
             return
 
         raise UnexpectedResponse("ACK inesperado para comando %d" % msg.command)
