@@ -8,8 +8,8 @@ def main():
         drone = Drone("tcp:127.0.0.1:5762")
         print("Conexão estabelecida com o drone via %s (system %u component %u)" % (drone.info.connection_string, drone.info.target_system, drone.info.target_component))
         
-        drone.arm()
         drone.set_mode(drone.mode.GUIDED)
+        drone.arm()
         
         print("Drone armado e no modo GUIDED. Decolando...")
         drone.takeoff(altitudeTeste)
@@ -29,7 +29,6 @@ def main():
         except DroneTimeout as e:
             print("Aviso: %s" % e)
 
-        drone.set_mode(drone.mode.STABILIZE) # Modo de voo padrão
         drone.disarm()
         print("Drone desarmado. Conexão encerrada.")
 
