@@ -125,9 +125,6 @@ class Drone:
         msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
         if msg is None:
             raise DroneTimeout("Timeout excedido ao aguardar confirmação de recebimento do comando de desarmamento")
-        
-        if msg.result != mavutil.mavlink.MAV_RESULT_ACCEPTED:
-            raise CommandRejected("Comando de desarmamento rejeitado")
 
         """ Espera até que os motores estejam desarmados ou até que o timeout seja atingido """
         start_time = time()
@@ -179,10 +176,6 @@ class Drone:
         """ Verifica se o drone já está no modo desejado e retorna imediatamente se for o caso """
         if self.get_mode() == mode:
             return
-
-        """ Verifica se os motores estão armados antes de tentar alterar o modo de voo """
-        if not self.connection.motors_armed():
-            raise NotArmed()
 
         """ Verifica se o modo solicitado é válido """
         if self.mode_mapping is None or mode not in self.mode_mapping:
