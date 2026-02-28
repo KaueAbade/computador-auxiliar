@@ -29,6 +29,9 @@ def main():
         except DroneTimeout as e:
             print("Aviso: %s" % e)
 
+        drone.disarm()
+        print("Drone desarmado. Conexão encerrada.")
+
     except DroneError as e:
         print("Erro: %s" % e)
 
