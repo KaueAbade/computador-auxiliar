@@ -10,14 +10,14 @@ venv:
 	uv venv
 
 run:
-	if [ ! -d ".venv" ]; then \
+	@if [ ! -d ".venv" ]; then \
 		echo "Ambiente virtual não encontrado. Criando..."; \
 		make venv; \
 	fi
-	uv run python src/main.py
+	@uv run python src/main.py
 
 clean:
-	rm -rf .venv
-	rm -rf build dist *.egg-info
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-	find . -type f -name "*.pyc" -delete
+	@rm -rf .venv
+	@rm -rf build dist *.egg-info
+	@find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	@find . -type f -name "*.pyc" -delete
