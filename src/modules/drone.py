@@ -344,26 +344,6 @@ class Drone:
             raise DroneTimeout("Timeout excedido ao aguardar altitude do drone")
         
         return msg.relative_alt / 1000.0
-
-    def await_altitude(self, target_altitude, tolerance=0.1, timeout=default_timeout):
-        """
-        Aguarda até que o drone atinja a altitude alvo dentro de uma tolerância especificada, ou até que o timeout seja excedido.
-        Recebe:
-        - target_altitude: altitude alvo em metros que o drone deve atingir
-        - tolerance: tolerância em metros para considerar que a altitude alvo foi atingida (padrão: 0.1)
-        - timeout: tempo máximo para aguardar o drone atingir a altitude alvo, em segundos (padrão: 30)
-
-        Levanta:
-        - DroneTimeout: se o timeout for excedido antes do drone atingir a altitude alvo dentro da tolerância especificada.
-        """
-        start_time = time()
-        while time() - start_time < timeout:
-            remaining_time = timeout - (time() - start_time)
-            altitude = self.get_altitude(timeout=remaining_time)
-            if isclose(altitude, target_altitude, abs_tol=tolerance):
-                return
-
-        raise DroneTimeout("Timeout excedido ao aguardar a altitude de %d metros" % target_altitude)
     
 class DroneError(Exception):
     """Erro base para operações do drone."""
