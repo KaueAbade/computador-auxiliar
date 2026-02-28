@@ -82,6 +82,11 @@ class Drone:
         - CommandRejected: se o comando de armamento for rejeitado pelo drone.
         - DroneTimeout: se os motores não forem armados dentro do timeout.
         """
+
+        """ Retorna imediatamente se os motores já estiverem armados """
+        if self.connection.motors_armed():
+            return
+
         self.connection.arducopter_arm()
         msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
         if msg is None:
@@ -111,6 +116,11 @@ class Drone:
         - CommandRejected: se o comando de desarmamento for rejeitado pelo drone.
         - DroneTimeout: se os motores não forem desarmados dentro do timeout.
         """
+
+        """ Retorna imediatamente se os motores já estiverem desarmados """
+        if not self.connection.motors_armed():
+            return
+
         self.connection.arducopter_disarm()
         msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
         if msg is None:
@@ -128,6 +138,29 @@ class Drone:
             
         raise DroneTimeout("Timeout excedido ao tentar desarmar os motores")
 
+    def get_mode(self, timeout=default_timeout):
+        """
+        Obtém o modo de voo atual do drone, aguardando uma mensagem de heartbeat dentro do timeout especificado.
+
+        Recebe:
+        - timeout: tempo máximo para aguardar a mensagem de heartbeat, em segundos (padrão: 30)
+
+        Retorna:
+        - mode: string representando o modo de voo atual do drone (ex: Drone.mode.GUIDED, Drone.mode.STABILIZE, etc.)
+
+        Levanta:
+        - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de heartbeat ou se a resposta for inesperada.
+        """
+        start_time = time()
+        while time() - start_time < timeout:
+            msg = self.connection.recv_match(type='HEARTBEAT', blocking=True, timeout=timeout)
+            if msg and self.mode_mapping and msg.custom_mode in self.mode_mapping.values():
+                for mode_name, mode_value in self.mode_mapping.items():
+                    if mode_value == msg.custom_mode:
+                        return mode_name
+
+        raise DroneTimeout("Timeout excedido ao aguardar modo de voo do drone")
+
     def set_mode(self, mode, timeout=default_timeout):
         """
         Envia um comando para alterar o modo de voo do drone e aguarda a confirmação
@@ -142,6 +175,10 @@ class Drone:
         - BadMode: se o modo for desconhecido.
         - DroneTimeout: se o timeout for excedido.
         """
+
+        """ Verifica se o drone já está no modo desejado e retorna imediatamente se for o caso """
+        if self.get_mode() == mode:
+            return
 
         """ Verifica se os motores estão armados antes de tentar alterar o modo de voo """
         if not self.connection.motors_armed():
@@ -163,8 +200,8 @@ class Drone:
         """ Aguarda o HEARTBEAT e verifica se o campo custom_mode corresponde ao modo solicitado """
         start_time = time()
         while time() - start_time < timeout:
-            msg = self.connection.recv_match(type='HEARTBEAT', blocking=True, timeout=timeout)
-            if msg and msg.custom_mode == self.mode_mapping[mode]:
+            remaining_time = timeout - (time() - start_time)
+            if self.get_mode(timeout=remaining_time) == mode:
                 return
 
         raise DroneTimeout("Timeout excedido ao definir modo para %s" % mode)
@@ -225,6 +262,10 @@ class Drone:
         - CommandRejected: se o comando for rejeitado.
         - DroneTimeout: se o timeout for excedido.
         """
+
+        """ Verifica se o drone já está no modo LAND e retorna imediatamente se for o caso """
+        if self.get_mode() == self.mode.LAND:
+            return
 
         """ Verifica se os motores estão armados antes de enviar o comando de pouso """
         if not self.connection.motors_armed():
