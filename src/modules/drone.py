@@ -493,12 +493,25 @@ class Drone:
         - NotArmed: se os motores não estiverem armados.
         """
 
-        """ Verifica se os motores estão armados antes de enviar o comando de parada """
-        self.goto_global(target_lat=0, target_lon=0, timeout=timeout)  # Envia um comando para manter a posição atual
+        """ Verifica se os motores estão armados antes de enviar o comando de movimento """
+        if not self.is_armed():
+            raise NotArmed()
 
         """
-        Eu não sei como confirmar que o drone recebeu este comando.
+        Envia o comando para mover o drone para a posição local NED especificada
+        No frame NED, Z aponta para baixo, então a altitude deve ser negativa
         """
+        self.connection.mav.set_position_target_local_ned_send(
+            0,                              # tempo em milissegundos (0 para usar o tempo atual)
+            self.info.target_system,
+            self.info.target_component,
+            mavutil.mavlink.MAV_FRAME_BODY_NED,
+            0b110111000111,                 # máscara de tipo de velocidade
+            0, 0, 0,                        # posição X, Y, Z
+            0, 0, 0,                        # velocidade X, Y, Z 
+            0, 0, 0,                        # aceleração X, Y, Z
+            0, 0                            # yaw, yaw_rate
+        )
     
     def is_stopped(self, tolerance=0.1, timeout=default_timeout):
         """

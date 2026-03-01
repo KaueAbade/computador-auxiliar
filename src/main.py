@@ -29,8 +29,13 @@ def main():
         print("Mantendo a posicão por %i segundos..." % sleep_time)
         time.sleep(sleep_time)
 
-        drone.goto_local(5, 5)
+        drone.goto_local(100, 100)
         print("Comando de movimento enviado. Aguardando o drone atingir a posição...")
+
+        time.sleep(10)
+        print("Pare!!!")
+        drone.stop()
+        time.sleep(10)
         
         while not drone.is_stopped():
             time.sleep(0.5)
