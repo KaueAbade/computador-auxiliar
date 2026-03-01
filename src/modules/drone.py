@@ -1,11 +1,9 @@
 from pymavlink import mavutil
-from enum import StrEnum
-from math import isclose
-from time import time
-from socket import gaierror as socket_gaierror
-from socket import timeout as socket_timeout
-from socket import error as socket_error
-from types import SimpleNamespace
+import enum
+import math
+import time
+import socket
+import types
 
 class Drone:
     default_timeout = 30  # Timeout padrão para operações, em segundos
@@ -26,15 +24,15 @@ class Drone:
         try:
             self.connection = mavutil.mavlink_connection(connection_string, baud, source_system)
             self.connection.wait_heartbeat()
-        except socket_timeout as e:
+        except socket.socket_timeout as e:
             raise DroneTimeout(f"Timeout ao tentar conectar ao drone: {e}")
-        except (socket_gaierror, socket_error) as e:
+        except (socket.gaierror, socket.error) as e:
             raise DroneError(f"Erro de socket ao tentar conectar ao drone: {e}")
         except Exception as e:
             raise DroneError(f"Falha ao conectar ao drone: {e}")
 
         """ Grava as informações pertinentes do drone para uso posterior """
-        self.info = SimpleNamespace(
+        self.info = types.SimpleNamespace(
             target_system=self.connection.target_system,
             target_component=self.connection.target_component,
             connection_string=connection_string
@@ -42,7 +40,7 @@ class Drone:
 
         self.mode_mapping = self.connection.mode_mapping()
         if self.mode_mapping:
-            self.mode = StrEnum("Mode", {k: k for k in self.mode_mapping.keys()})
+            self.mode = enum.StrEnum("Mode", {k: k for k in self.mode_mapping.keys()})
 
         """ Solicita o envio de streams de dados de posição do drone """
         self.connection.mav.request_data_stream_send(
@@ -96,8 +94,8 @@ class Drone:
             raise CommandRejected("Comando de armamento rejeitado")
 
         """ Espera até que os motores estejam armados ou até que o timeout seja atingido """
-        start_time = time()
-        while time() < start_time + timeout:
+        start_time = time.time()
+        while time.time() < start_time + timeout:
             _ = self.connection.wait_heartbeat()
             if self.connection.motors_armed():
                 return
@@ -127,8 +125,8 @@ class Drone:
             raise DroneTimeout("Timeout excedido ao aguardar confirmação de recebimento do comando de desarmamento")
 
         """ Espera até que os motores estejam desarmados ou até que o timeout seja atingido """
-        start_time = time()
-        while time() < start_time + timeout:
+        start_time = time.time()
+        while time.time() < start_time + timeout:
             _ = self.connection.wait_heartbeat()
             if not self.connection.motors_armed():
                 return
@@ -148,8 +146,8 @@ class Drone:
         Levanta:
         - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de heartbeat ou se a resposta for inesperada.
         """
-        start_time = time()
-        while time() - start_time < timeout:
+        start_time = time.time()
+        while time.time() - start_time < timeout:
             msg = self.connection.recv_match(type='HEARTBEAT', blocking=True, timeout=timeout)
             if msg and self.mode_mapping and msg.custom_mode in self.mode_mapping.values():
                 for mode_name, mode_value in self.mode_mapping.items():
@@ -191,9 +189,9 @@ class Drone:
             raise CommandRejected("Comando de modo rejeitado")
 
         """ Aguarda o HEARTBEAT e verifica se o campo custom_mode corresponde ao modo solicitado """
-        start_time = time()
-        while time() - start_time < timeout:
-            remaining_time = timeout - (time() - start_time)
+        start_time = time.time()
+        while time.time() - start_time < timeout:
+            remaining_time = timeout - (time.time() - start_time)
             if self.get_mode(timeout=remaining_time) == mode:
                 return
 
@@ -345,6 +343,38 @@ class Drone:
             raise DroneTimeout("Timeout excedido ao aguardar altitude do drone")
         
         return msg.relative_alt / 1000.0
+    
+    def set_altitude(self, target_altitude, timeout=default_timeout):
+        """
+        Envia um comando para alterar a altitude do drone.
+
+        Levanta:
+        - NotArmed: se os motores não estiverem armados.
+        """
+
+        """ Verifica se os motores estão armados antes de enviar o comando de altitude """
+        if not self.connection.motors_armed():
+            raise NotArmed()
+        
+        """
+        Envia o comando para definir a altitude drone
+        No frame NED, Z aponta para baixo, então a altitude deve ser negativa
+        """
+        self.connection.mav.set_position_target_local_ned_send(
+            0,                          # tempo em milissegundos (0 para usar o tempo atual)
+            self.info.target_system,
+            self.info.target_component,
+            mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+            0b110111111000,             # máscara de tipo de posição
+            0, 0, -target_altitude,     # posição X, Y, Z
+            0, 0, 0,                    # velocidade X, Y, Z 
+            0, 0, 0,                    # aceleração X, Y, Z
+            0, 0                        # yaw, yaw_rate
+        )
+
+        """
+        Eu não sei como confirmar que o drone recebeu este comando.
+        """
     
 class DroneError(Exception):
     """Erro base para operações do drone."""
