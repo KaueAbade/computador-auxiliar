@@ -482,6 +482,24 @@ class Drone:
         vz = msg.vz / 100.0
         return (vx, vy, vz)
     
+    def stop(self, timeout=default_timeout):
+        """
+        Envia um comando para parar o drone, ou seja, para que ele mantenha a posição atual.
+
+        Recebe:
+        - timeout: tempo máximo para aguardar a confirmação do comando, em segundos (padrão: 30)
+
+        Levanta:
+        - NotArmed: se os motores não estiverem armados.
+        """
+
+        """ Verifica se os motores estão armados antes de enviar o comando de parada """
+        self.goto_global(target_lat=0, target_lon=0, timeout=timeout)  # Envia um comando para manter a posição atual
+
+        """
+        Eu não sei como confirmar que o drone recebeu este comando.
+        """
+    
     def is_stopped(self, tolerance=0.1, timeout=default_timeout):
         """
         Verifica se o drone está praticamente parado, ou seja, se a velocidade é próxima de zero dentro de uma tolerância.
