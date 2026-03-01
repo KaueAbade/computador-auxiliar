@@ -353,7 +353,7 @@ class Drone:
         """
 
         """ Verifica se os motores estão armados antes de enviar o comando de altitude """
-        if not self.connection.motors_armed():
+        if not self.is_armed():
             raise NotArmed()
         
         """
@@ -375,7 +375,161 @@ class Drone:
         """
         Eu não sei como confirmar que o drone recebeu este comando.
         """
+
+    def goto_local(self, target_x, target_y, target_z=0, timeout=default_timeout):
+        """
+        Envia um comando para mover o drone para uma posição local NED específica.
+
+        Recebe:
+        - target_x: posição alvo em metros no eixo X (norte)
+        - target_y: posição alvo em metros no eixo Y (leste)
+        - target_z: posição alvo em metros no eixo Z (opcional, não enviar manter altitude atual)
+        - timeout: tempo máximo para aguardar a confirmação do comando, em segundos (padrão: 30)
+
+        Levanta:
+        - NotArmed: se os motores não estiverem armados.
+        """
+
+        """ Verifica se os motores estão armados antes de enviar o comando de movimento """
+        if not self.is_armed():
+            raise NotArmed()
+
+        """
+        Envia o comando para mover o drone para a posição local NED especificada
+        No frame NED, Z aponta para baixo, então a altitude deve ser negativa
+        """
+        self.connection.mav.set_position_target_local_ned_send(
+            0,                              # tempo em milissegundos (0 para usar o tempo atual)
+            self.info.target_system,
+            self.info.target_component,
+            mavutil.mavlink.MAV_FRAME_BODY_NED,
+            0b110111111000,                 # máscara de tipo de posição
+            target_x, target_y, -target_z,  # posição X, Y, Z (Z negado: NED aponta para baixo)
+            0, 0, 0,                        # velocidade X, Y, Z 
+            0, 0, 0,                        # aceleração X, Y, Z
+            0, 0                            # yaw, yaw_rate
+        )
+
+        """
+        Eu não sei como confirmar que o drone recebeu este comando.
+        """
     
+    def goto_global(self, target_lat, target_lon, target_alt=-1, timeout=default_timeout):
+        """
+        Envia um comando para mover o drone para uma posição global específica.
+
+        Recebe:
+        - target_lat: latitude alvo em graus
+        - target_lon: longitude alvo em graus
+        - target_alt: altitude alvo em metros (opcional, se negativo mantém altitude atual)
+        - timeout: tempo máximo para aguardar a confirmação do comando, em segundos (padrão: 30)
+
+        Levanta:
+        - NotArmed: se os motores não estiverem armados.
+        """
+
+        """ Verifica se os motores estão armados antes de enviar o comando de movimento """
+        if not self.is_armed():
+            raise NotArmed()
+
+        """ Se target_alt não foi enviado, mantém a altitude atual do drone """
+        if target_alt == -1:
+            target_alt = self.get_altitude(timeout=timeout)
+
+        """
+        Envia o comando para mover o drone para a posição global especificada
+        No frame GLOBAL_RELATIVE_ALT, a altitude é relativa ao local de lançamento
+        """
+        self.connection.mav.set_position_target_global_int_send(
+            0,                              # tempo em milissegundos (0 para usar o tempo atual)
+            self.info.target_system,
+            self.info.target_component,
+            mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+            0b110111111000,                 # máscara de tipo de posição
+            int(target_lat * 1e7),          # latitude em graus * 1e7
+            int(target_lon * 1e7),          # longitude em graus * 1e7
+            target_alt,                     # altitude em metros
+            0, 0, 0,                        # velocidade X, Y, Z 
+            0, 0, 0,                        # aceleração X, Y, Z
+            0, 0                            # yaw, yaw_rate
+        )
+
+        """
+        Eu não sei como confirmar que o drone recebeu este comando.
+        """
+
+    def get_velocity(self, timeout=default_timeout):
+        """
+        Obtém a velocidade atual do drone em m/s relativa ao solo, aguardando uma
+        mensagem GLOBAL_POSITION_INT dentro do timeout especificado.
+        
+        Recebe:
+        - timeout: tempo máximo para aguardar a mensagem de velocidade, em segundos (padrão: 30)
+
+        Retorna:
+        - velocity: tupla (vx, vy, vz) representando a velocidade atual do drone em m/s
+
+        Levanta:
+        - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de velocidade ou se a resposta for inesperada.
+        """
+        msg = self.connection.recv_match(type='GLOBAL_POSITION_INT', blocking=True, timeout=timeout)
+        if msg is None:
+            raise DroneTimeout("Timeout excedido ao aguardar velocidade do drone")
+        
+        """ Converte de cm/s para m/s """
+        vx = msg.vx / 100.0  
+        vy = msg.vy / 100.0
+        vz = msg.vz / 100.0
+        return (vx, vy, vz)
+    
+    def is_stopped(self, tolerance=0.1, timeout=default_timeout):
+        """
+        Verifica se o drone está praticamente parado, ou seja, se a velocidade é próxima de zero dentro de uma tolerância.
+
+        Recebe:
+        - tolerance: valor em m/s para considerar o drone como parado (padrão: 0.1 m/s)
+        - timeout: tempo máximo para aguardar a mensagem de velocidade, em segundos (padrão: 30)
+
+        Retorna:
+        - True se o drone estiver parado dentro da tolerância, False caso contrário
+
+        Levanta:
+        - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de velocidade ou se a resposta for inesperada.
+        """
+        vx, vy, vz = self.get_velocity(timeout=timeout)
+        if math.isclose(vx, 0, abs_tol=tolerance) and math.isclose(vy, 0, abs_tol=tolerance) and math.isclose(vz, 0, abs_tol=tolerance):
+            return True
+        
+        return False
+    
+    def is_armed(self):
+        """
+        Verifica se os motores do drone estão armados.
+
+        Retorna:
+        - True se os motores estiverem armados, False caso contrário
+        """
+        return self.connection.motors_armed()
+    
+    def is_landed(self, tolerance=0.1, timeout=default_timeout):
+        """
+        Verifica se o drone está pousado, ou seja, se a altitude é próxima de zero e a velocidade é próxima de zero dentro de uma tolerância.
+
+        Recebe:
+        - tolerance: valor em metros para considerar o drone como pousado (padrão: 0.1 m)
+        - timeout: tempo máximo para aguardar as mensagens de altitude e velocidade, em segundos (padrão: 30)
+
+        Retorna:
+        - True se o drone estiver pousado dentro da tolerância, False caso contrário
+
+        Levanta:
+        - DroneTimeout: se o timeout for excedido ao aguardar as mensagens de altitude ou velocidade ou se as respostas forem inesperadas.
+        """
+        altitude = self.get_altitude(timeout=timeout)
+        if math.isclose(altitude, 0, abs_tol=tolerance) and self.is_stopped(timeout=timeout):
+            return True
+        return False
+
 class DroneError(Exception):
     """Erro base para operações do drone."""
     def __init__(self, msg="Erro no drone"):

@@ -1,67 +1,71 @@
-from modules.drone import Drone, DroneError, NotArmed, BadMode
+from modules.drone import Drone, DroneError, NotArmed, BadMode, CommandRejected
 import math
 import time
 
-altitudeDecolagem = 3   # Altitude de decolagem em metros
-altitudeTeste = 5      # Altitude de movimentacão em metros
+altitude_decolagem = 5  # Altitude de decolagem em metros
+tolerancia = 0.5        # Tolerância para considerar que o drone atingiu uma posição (em metros)
+sleep_time = 2          # Tempo de espera em segundos
 
 def main():
     try:
         # Conectar o drone
         drone = Drone("tcp:127.0.0.1:5762")
         print("Conexão estabelecida com o drone via %s (system %u component %u)" % (drone.info.connection_string, drone.info.target_system, drone.info.target_component))
-        
-        drone.set_mode(drone.mode.GUIDED)
-        drone.arm()
+        while True:
+            try:
+                drone.set_mode(drone.mode.GUIDED)
+                drone.arm()
+            except CommandRejected as e:
+                print("Drone não armado. Tentando novamente...")
+                time.sleep(1)
+            else:
+                break
         
         print("Drone armado e no modo GUIDED. Decolando...")
-        drone.takeoff(altitudeDecolagem)
+        drone.takeoff(altitude_decolagem)
+        await_altitude(drone, altitude_decolagem, timeout=30)
+        print("Drone decolou até %.2f metros." % altitude_decolagem)
 
-        start_takingoff_time = time.time()
-        takingoff_timeout = 30  # Tempo máximo para o drone decolar em segundos
-        while time.time() - start_takingoff_time < takingoff_timeout:  
-            remaining_time = takingoff_timeout - (time.time() - start_takingoff_time)
-            altitude = drone.get_altitude(timeout=remaining_time)
-            print("Altitude atual: %.2f m" % altitude)
-            if math.isclose(altitude, altitudeDecolagem, abs_tol=0.5):
-                break
-        print("Drone atingiu a altitude desejada na decolagem.")
+        print("Mantendo a posicão por %i segundos..." % sleep_time)
+        time.sleep(sleep_time)
 
-        print("Mantendo a altitude por 2 segundos...")
-        time.sleep(2)
+        drone.goto_local(5, 5)
+        print("Comando de movimento enviado. Aguardando o drone atingir a posição...")
+        
+        while not drone.is_stopped():
+            time.sleep(0.5)
+            
+        print("Drone atingiu a posição. Mantendo a posição por 10 segundos...")
+        time.sleep(10)
 
-        print("Alterando a altitude para %i metros..." % altitudeTeste)
-        drone.set_altitude(altitudeTeste)
+        drone.return_to_launch()
+        print("Comando de retorno enviado. Aguardando o drone retornar para a posição de decolagem...")
+        while not drone.is_landed(tolerance=0.5, timeout=30):
+            time.sleep(0.5)
+        
+        print("Drone pousou na posição de decolagem com sucesso.")
 
-        start_movement_time = time.time()
-        movement_timeout = 30  # Tempo máximo para o drone se movimentar em segundos
-        while time.time() - start_movement_time < movement_timeout:  
-            remaining_time = movement_timeout - (time.time() - start_movement_time)
-            altitude = drone.get_altitude(timeout=remaining_time)
-            print("Altitude atual: %.2f m" % altitude)
-            if math.isclose(altitude, altitudeTeste, abs_tol=0.5):
-                break
-        print("Drone atingiu a altitude desejada.")
     except DroneError as e:
         print("Erro: %s" % e)
 
-    try:
         drone.land()
-        print("Comando de pouso enviado. Aguardando o drone pousar...")
-
-        start_landing_time = time.time()
-        landing_timeout = 30  # Tempo máximo para o drone pousar em segundos
-        while time.time() - start_landing_time < landing_timeout: 
-            remaining_time = landing_timeout - (time.time() - start_landing_time)
-            altitude = drone.get_altitude(timeout=remaining_time)
-            if math.isclose(altitude, 0, abs_tol=0.1):
-                break
+        print("Comando de pouso de emergencia enviado. Aguardando o drone pousar...")
+        while not drone.is_landed(tolerance=0.5, timeout=30):
+            time.sleep(0.5)
+        
         print("Drone pousou com sucesso.")
 
-        drone.disarm()
-        print("Drone desarmado. Conexão encerrada.")
-    except DroneError as e:
-        print("Erro: %s" % e)
+    drone.disarm()
+    print("Drone desarmado. Conexão encerrada.")
+
+def await_altitude(drone, target_altitude, timeout):
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        remaining_time = timeout - (time.time() - start_time)
+        altitude = drone.get_altitude(timeout=remaining_time)
+        if math.isclose(altitude, target_altitude, abs_tol=tolerancia):
+            return True
+    return False
 
 if __name__ == "__main__":
     main()
