@@ -2,9 +2,7 @@
 name = "computador-auxiliar"
 version = "0.1.0"
 requires-python = ">=3.14"
-
-[dependency-groups]
-dev = [
+dependencies = [
     "pymavlink>=2.4.49",
-    "opencv-contrib-python>=4.13.0.92",
+    "opencv-python-headless>=4.13.0.92",
 ]

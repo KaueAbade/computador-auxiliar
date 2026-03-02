@@ -1,34 +1,95 @@
 import cv2
 import numpy as np
-from time import sleep
-from picamera2 import Picamera2
+from enum import Enum
+import time
+
+
+class CameraDevice(str, Enum):
+    NETWORK = "network"
+    PICAMERA = "picamera"
 
 class Camera:
-    def __init__(self):
-        self.camera = Picamera2()
-        self.config = self.camera.create_video_configuration(main={"size": (2304, 1296)}) # create_video_configuration e não create_still_configuration para não utilizar a melhor qualidade da camera e pesar muito o opencv2
-        self.camera.configure(self.config)
-        self.camera.start()
-        
+    def __init__(self, device: CameraDevice | str = CameraDevice.PICAMERA, connection_string=None):
+        self.camera = None
+        self.device = None
+        self.mtx = None
+        self.dist = None
+
+        try:
+            self.device = CameraDevice(device)
+        except ValueError as exc:
+            supported = ", ".join(item.value for item in CameraDevice)
+            raise CameraUnsupported(f"Camera não suportada: '{device}'. Suportadas: {supported}.") from exc
+
+        match self.device:
+            case CameraDevice.PICAMERA:
+                from picamera2 import Picamera2
+
+                self.camera = Picamera2()
+                self.config = self.camera.create_video_configuration(main={"size": (2304, 1296)}) # create_video_configuration e não create_still_configuration para não utilizar a melhor qualidade da camera e pesar muito o opencv2
+                self.camera.configure(self.config)
+                self.camera.start()
+
+            case CameraDevice.NETWORK:
+                if connection_string is None:
+                    raise CameraUnsupported("Câmera de rede requer uma string de conexão (ex: 'IP:PORTA').")
+
+                connection_parts = connection_string.split(":")
+                if len(connection_parts) != 2:
+                    raise CameraUnsupported("Formato de conexão inválido. Use 'IP:PORTA', por exemplo '127.0.0.1:5600'.")
+
+                host, port_text = connection_parts[0], connection_parts[1]
+                try:
+                    port = int(port_text)
+                except ValueError as exc:
+                    raise CameraUnsupported("Porta inválida na string de conexão da câmera.")
+                
+                gst_pipeline = (
+                    "udpsrc port=5600 caps='application/x-rtp, media=(string)video, "
+                    "clock-rate=(int)90000, encoding-name=(string)H264' "
+                    "! rtpjitterbuffer "
+                    "! rtph264depay "               # Extract H264 from RTP packets
+                    "! h264parse "                  # Parse the H264 stream
+                    "! avdec_h264 "                 # Decode H264 (via libav)
+                    "! videoconvert "               # Convert to a format OpenCV can handle
+                    "! video/x-raw,format=BGR "     # OpenCV uses BGR natively
+                    "! appsink drop=true"           # Sink that exposes frames to Python
+                )
+
+                self.camera = cv2.VideoCapture(gst_pipeline, cv2.CAP_GSTREAMER)
+
+                print(cv2.getBuildInformation())
+                if self.camera is None or not self.camera.isOpened():
+                    raise CameraUnavailable(f"Não foi possível abrir stream de rede em {connection_string}.")
+                
         try:
             self.mtx = np.loadtxt('./parameters/mtx.csv', delimiter=',')
             self.dist = np.loadtxt('./parameters/dist.csv', delimiter=',')
         except FileNotFoundError:
-            print("Erro: Parametros de calibracao não encontrados em './parameters/'.")
-            self.mtx = None
-            self.dist = None
-
-        sleep(2)  # Tempo para a camera ajustar o foco
+            pass
 
     def __del__(self):
-        self.camera.stop()
+        if self.camera is not None:
+            match self.device:
+                case CameraDevice.PICAMERA:
+                    self.camera.stop()
+
+                case CameraDevice.NETWORK:
+                    self.camera.release()
 
     def capture_image(self, filename):
-        cv2.imwrite(capture_array())
+        cv2.imwrite(filename, self.capture_array())
 
     def capture_array(self):
-        distorted_array = self.camera.capture_array()
-        distorted_array = cv2.cvtColor(distorted_array, cv2.COLOR_RGB2BGR)
+        match self.device:
+            case CameraDevice.PICAMERA:
+                distorted_array = self.camera.capture_array()
+                distorted_array = cv2.cvtColor(distorted_array, cv2.COLOR_RGB2BGR)
+
+            case CameraDevice.NETWORK:
+                ok, distorted_array = self.camera.read()
+                if not ok or distorted_array is None:
+                    raise CameraUnavailable("Não foi possível capturar frame da câmera.")
 
         if (self.mtx is not None) and (self.dist is not None):
             undistorted_array = cv2.undistort(distorted_array, self.mtx, self.dist, None, None)
@@ -36,3 +97,18 @@ class Camera:
 
         else:
             return distorted_array
+
+class CameraError(Exception):
+    """ Erro base para operações da câmera. """
+    def __init__(self, msg="Erro na câmera"):
+        super().__init__(msg)
+
+class CameraUnavailable(CameraError):
+    """ Erro ao tentar conectar ou se comunicar com a câmera. """
+    def __init__(self, msg="Câmera indisponível"):
+        super().__init__(msg)
+
+class CameraUnsupported(CameraError):
+    """ Erro ao tentar conectar ou se comunicar com a câmera. """
+    def __init__(self, msg="Câmera não suportada"):
+        super().__init__(msg)

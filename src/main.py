@@ -1,4 +1,5 @@
-from modules.drone import Drone, DroneError, NotArmed, BadMode, CommandRejected
+from modules.drone import *
+from modules.camera import *
 import math
 import time
 
@@ -20,11 +21,16 @@ def main():
                 time.sleep(1)
             else:
                 break
+
+        # Conectar a câmera
+        camera = Camera(CameraDevice.NETWORK, connection_string="127.0.0.1:5600")
+        print("Câmera estabelecida com a camera via %s" % CameraDevice.NETWORK.value)
         
         print("Drone armado e no modo GUIDED. Decolando...")
         drone.takeoff(altitude_decolagem)
         await_altitude(drone, altitude_decolagem, timeout=30)
         print("Drone decolou até %.2f metros." % altitude_decolagem)
+        camera.capture_image("decolagem.jpg")
 
         print("Mantendo a posicão por %i segundos..." % sleep_time)
         time.sleep(sleep_time)
@@ -49,6 +55,12 @@ def main():
             time.sleep(0.5)
         
         print("Drone pousou na posição de decolagem com sucesso.")
+
+    except DroneTimeout as e:
+        print("Timeout: %s" % e)
+
+    except DroneUnavailable as e:
+        print("Drone indisponível: %s" % e)
 
     except DroneError as e:
         print("Erro: %s" % e)

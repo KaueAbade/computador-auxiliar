@@ -27,7 +27,7 @@ class Drone:
         except socket.socket_timeout as e:
             raise DroneTimeout(f"Timeout ao tentar conectar ao drone: {e}")
         except (socket.gaierror, socket.error) as e:
-            raise DroneError(f"Erro de socket ao tentar conectar ao drone: {e}")
+            raise DroneUnavailable(f"Erro de socket ao tentar conectar ao drone: {e}")
         except Exception as e:
             raise DroneError(f"Falha ao conectar ao drone: {e}")
 
@@ -562,31 +562,36 @@ class Drone:
         return False
 
 class DroneError(Exception):
-    """Erro base para operações do drone."""
+    """ Erro base para operações do drone. """
     def __init__(self, msg="Erro no drone"):
         super().__init__(msg)
 
+class DroneUnavailable(DroneError):
+    """ Erro ao tentar conectar ou se comunicar com o drone. """
+    def __init__(self, msg="Drone indisponível"):
+        super().__init__(msg)
+
 class DroneTimeout(DroneError):
-    """Timeout excedido durante uma operação do drone."""
+    """ Timeout excedido durante uma operação do drone. """
     def __init__(self, msg="Timeout excedido"):
         super().__init__(msg)
 
 class CommandRejected(DroneError):
-    """Comando rejeitado pelo drone."""
+    """ Comando rejeitado pelo drone. """
     def __init__(self, msg="Comando rejeitado pelo drone"):
         super().__init__(msg)
 
 class BadMode(DroneError):
-    """Modo de voo desconhecido."""
+    """ Modo de voo desconhecido. """
     def __init__(self, mode=""):
         super().__init__(f"Modo de voo desconhecido: {mode}" if mode else "Modo de voo desconhecido")
 
 class NotArmed(DroneError):
-    """O drone deve estar armado para executar esta ação."""
+    """ O drone deve estar armado para executar esta ação. """
     def __init__(self, msg="O drone deve estar armado para executar esta ação"):
         super().__init__(msg)
 
 class UnexpectedResponse(DroneError):
-    """Resposta inesperada do drone."""
+    """ Resposta inesperada do drone. """
     def __init__(self, msg="Resposta inesperada do drone"):
         super().__init__(msg)
