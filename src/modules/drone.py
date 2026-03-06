@@ -338,6 +338,15 @@ class Drone:
         Levanta:
         - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de altitude ou se a resposta for inesperada.
         """
+
+        """ Limpa a fila de mensagens GLOBAL_POSITION_INT para obter a leitura mais recente da altitude """
+        while self.connection.recv_match(type='GLOBAL_POSITION_INT', blocking=False):
+            pass
+        
+        """
+        Le a próxima mensagem GLOBAL_POSITION_INT e extrai a altitude relativa ao local de lançamento (relative_alt) em metros
+        e converte de milímetros para metros
+        """
         msg = self.connection.recv_match(type='GLOBAL_POSITION_INT', blocking=True, timeout=timeout)
         if msg is None:
             raise DroneTimeout("Timeout excedido ao aguardar altitude do drone")
@@ -472,6 +481,12 @@ class Drone:
         Levanta:
         - DroneTimeout: se o timeout for excedido ao aguardar a mensagem de velocidade ou se a resposta for inesperada.
         """
+
+        """ Limpa a fila de mensagens GLOBAL_POSITION_INT para obter a leitura mais recente da velocidade """
+        while self.connection.recv_match(type='GLOBAL_POSITION_INT', blocking=False):
+            pass
+
+        """ Le a próxima mensagem GLOBAL_POSITION_INT e extrai as velocidades em cm/s, converte para m/s e retorna como uma tupla (vx, vy, vz) """
         msg = self.connection.recv_match(type='GLOBAL_POSITION_INT', blocking=True, timeout=timeout)
         if msg is None:
             raise DroneTimeout("Timeout excedido ao aguardar velocidade do drone")
@@ -563,6 +578,82 @@ class Drone:
         if math.isclose(altitude, 0, abs_tol=tolerance) and self.is_stopped(tolerance=tolerance, timeout=timeout):
             return True
         return False
+        
+    def track_gimbal(self, target_pitch, target_yaw, target_pitch_rate=None, target_yaw_rate=None):
+        """
+        Envia comandos de orientação do gimbal a uma taxa de atualização especificada, permitindo
+        que o gimbal se mova suavemente para acompanhar um alvo em movimento. Pode ser usado para
+        rastreamento de objetos.
+
+        Recebe:
+        - target_pitch: O ângulo de pitch desejado em graus.
+        - target_yaw: O ângulo de yaw desejado em graus.
+        - pitch_rate_dps: A taxa de mudança de pitch em graus por segundo (opcional, use None para manter a taxa atual).
+        - yaw_rate_dps: A taxa de mudança de yaw em graus por segundo (opcional, use None para manter a taxa atual).
+        """
+
+        """ Se as taxas de pitch ou yaw não forem fornecidas, mantém a taxa atual do gimbal """
+        if target_pitch_rate is None:
+            target_pitch_rate = float('NaN')
+
+        if target_yaw_rate is None:
+            target_yaw_rate = float('NaN')
+
+        """ Envia o comando para mover o gimbal para a posição alvo usando as taxas de movimento especificadas """
+        self.connection.mav.gimbal_manager_set_pitchyaw_send(
+            self.connection.target_system,
+            self.connection.target_component,
+            0x0C,                               # ROLL_LOCK | YAW_LOCK
+            0,                                  # GIMBAL_DEVICE_ID primario
+            math.radians(target_pitch),         # Angulo de arfagem do gimbal em radianos
+            math.radians(target_yaw),           # Angulo de guinada do gimbal em radianos
+            math.radians(target_pitch_rate),    # Taxa de mudança do angulo de arfagem em rad/s (NaN = ignore)
+            math.radians(target_yaw_rate),      # Taxa de mudança do angulo de guinada em rad/s (NaN = ignore)    
+        )
+
+    def slew_gimbal(self, target_pitch, target_yaw, timeout=default_timeout):
+        """
+        Envia um comando de reposicionamento do gimbal e aguarda o reconhecimento do comando. O gimbal
+        irá se mover para a posição alvo usando as taxas de movimento padrão, e o método aguardará até
+        que o comando seja reconhecido ou até que ocorra um timeout.
+
+        Recebe:
+        - target_pitch: O ângulo de pitch desejado em graus.
+        - target_yaw: O ângulo de yaw desejado em graus.
+        - timeout: O tempo máximo para aguardar o reconhecimento do comando, em segundos.
+
+        Levanta:
+        - CameraError: Se ocorrer um erro ao enviar o comando ou aguardar o reconhecimento.
+        """
+        
+        """ Envia o comando para mover o gimbal para a posição alvo usando as taxas de movimento especificadas """
+        self.connection.mav.command_long_send(
+            self.connection.target_system,
+            self.connection.target_component,
+            1000,           # MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW
+            0,
+            target_pitch,   # Angulo de arfagem do gimbal em graus
+            target_yaw,     # Angulo de guinada do gimbal em graus
+            float('NaN'),   # Taxa de mudança do angulo de arfagem em rad/s (NaN = ignore)
+            float('NaN'),   # Taxa de mudança do angulo de guinada em rad/s (NaN = ignore)
+            0,              # GIMBAL_MANAGER_FLAGS 
+            0,              # GIMBAL_DEVICE_ID primario
+            0,              # não utilizado
+        )
+
+        """
+        Verifica se o comando de movimento do Gimbal foi aceito dentro do timeout especificado
+        mas não espera até que o Gimbal se mova completamente, apenas verifica se o comando foi aceito
+        """
+        msg = self.connection.recv_match(type='COMMAND_ACK', blocking=True, timeout=timeout)
+        if msg is None:
+            raise DroneTimeout("Timeout excedido ao aguardar confirmação de movimento do gimbal")
+
+        if msg.result != mavutil.mavlink.MAV_RESULT_ACCEPTED:
+            raise CommandRejected("Comando de movimento do gimbal rejeitado")
+
+        if msg.command == mavutil.mavlink.MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW:
+            return
 
 class DroneError(Exception):
     """ Erro base para operações do drone. """
