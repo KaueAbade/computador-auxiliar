@@ -8,9 +8,10 @@ help:
 
 venv:
 	uv venv
+	VIRTUAL_ENV=$(CURDIR)/.venv bash tools/opencv2_install.sh
 
 run:
-	@if [ ! -d ".venv" ]; then \
+	@if [ ! -d "$(CURDIR)/.venv" ]; then \
 		echo "Ambiente virtual não encontrado. Criando..."; \
 		make venv; \
 	fi
