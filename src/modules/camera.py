@@ -44,21 +44,12 @@ class Camera:
                 except ValueError as exc:
                     raise CameraUnsupported("Porta inválida na string de conexão da câmera.")
                 
-                gst_pipeline = (
-                    "udpsrc port=5600 caps='application/x-rtp, media=(string)video, "
-                    "clock-rate=(int)90000, encoding-name=(string)H264' "
-                    "! rtpjitterbuffer "
-                    "! rtph264depay "               # Extract H264 from RTP packets
-                    "! h264parse "                  # Parse the H264 stream
-                    "! avdec_h264 "                 # Decode H264 (via libav)
-                    "! videoconvert "               # Convert to a format OpenCV can handle
-                    "! video/x-raw,format=BGR "     # OpenCV uses BGR natively
-                    "! appsink drop=true"           # Sink that exposes frames to Python
-                )
-
+                gst_pipeline = (f'udpsrc address={host} port={port} caps = "application/x-rtp, media=(string)video, clock-rate=(int)90000, encoding-name=(string)H264"'
+                    ' ! rtph264depay'
+                    ' ! avdec_h264'
+                    ' ! videoconvert'
+                    ' ! appsink')
                 self.camera = cv2.VideoCapture(gst_pipeline, cv2.CAP_GSTREAMER)
-
-                print(cv2.getBuildInformation())
                 if self.camera is None or not self.camera.isOpened():
                     raise CameraUnavailable(f"Não foi possível abrir stream de rede em {connection_string}.")
                 
