@@ -1,15 +1,28 @@
 import cv2
 import numpy as np
 from enum import Enum
-import time
-
 
 class CameraDevice(str, Enum):
-    NETWORK = "network"
+    GSTREAMER = "gstreamer"
     PICAMERA = "picamera"
 
 class Camera:
     def __init__(self, device: CameraDevice | str = CameraDevice.PICAMERA, connection_string=None):
+        """
+        Inicializa uma instância de Camera selecionando e configurando o dispositivo
+        de câmera especificado (PICAMERA ou GSTREAMER). Trata a validação do dispositivo,
+        configura a conexão da câmera (incluindo stream de rede para GSTREAMER) e tenta
+        carregar os parâmetros de calibração da câmera a partir de arquivos locais.
+
+        Recebe:
+        - device: O tipo de dispositivo de câmera a ser usado (CameraDevice ou string).
+        - connection_string: String de conexão para câmeras de rede (ex: 'IP:PORTA'), necessária para GSTREAMER.
+
+        Levanta:
+        - CameraUnsupported: Se o tipo de câmera especificado não for suportado ou se a string de conexão for inválida para GSTREAMER.
+        - CameraUnavailable: Se a câmera não puder ser acessada ou se o stream de rede não puder ser aberto.
+        - CameraError: Para outros erros relacionados à câmera.
+        """
         self.camera = None
         self.device = None
         self.mtx = None
@@ -30,7 +43,7 @@ class Camera:
                 self.camera.configure(self.config)
                 self.camera.start()
 
-            case CameraDevice.NETWORK:
+            case CameraDevice.GSTREAMER:
                 if connection_string is None:
                     raise CameraUnsupported("Câmera de rede requer uma string de conexão (ex: 'IP:PORTA').")
 
@@ -60,24 +73,33 @@ class Camera:
             pass
 
     def __del__(self):
+        """ Fecha a conexão da câmera ao destruir a instância de Camera """
         if self.camera is not None:
             match self.device:
                 case CameraDevice.PICAMERA:
                     self.camera.stop()
 
-                case CameraDevice.NETWORK:
+                case CameraDevice.GSTREAMER:
                     self.camera.release()
 
-    def capture_image(self, filename):
-        cv2.imwrite(filename, self.capture_array())
-
     def capture_array(self):
+        """
+        Dispõe de um array de imagem capturado do dispositivo de câmera, aplicando
+        correção de distorção se os parâmetros de calibração estiverem disponíveis.
+
+        Retorna:
+        - Um array de imagem (numpy.ndarray) capturado da câmera, corrigido para distorção se possível.
+
+        Levanta:
+        - CameraUnavailable: Se a câmera não puder ser acessada ou se o frame capturado for inválido.
+        - CameraError: Para outros erros relacionados à captura de imagem.
+        """
         match self.device:
             case CameraDevice.PICAMERA:
                 distorted_array = self.camera.capture_array()
                 distorted_array = cv2.cvtColor(distorted_array, cv2.COLOR_RGB2BGR)
 
-            case CameraDevice.NETWORK:
+            case CameraDevice.GSTREAMER:
                 ok, distorted_array = self.camera.read()
                 if not ok or distorted_array is None:
                     raise CameraUnavailable("Não foi possível capturar frame da câmera.")
@@ -88,7 +110,7 @@ class Camera:
 
         else:
             return distorted_array
-
+        
 class CameraError(Exception):
     """ Erro base para operações da câmera. """
     def __init__(self, msg="Erro na câmera"):
