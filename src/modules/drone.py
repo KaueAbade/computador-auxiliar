@@ -556,8 +556,11 @@ class Drone:
         Levanta:
         - DroneTimeout: se o timeout for excedido ao aguardar as mensagens de altitude ou velocidade ou se as respostas forem inesperadas.
         """
+        if not self.is_armed():
+            return True
+        
         altitude = self.get_altitude(timeout=timeout)
-        if math.isclose(altitude, 0, abs_tol=tolerance) and self.is_stopped(timeout=timeout):
+        if math.isclose(altitude, 0, abs_tol=tolerance) and self.is_stopped(tolerance=tolerance, timeout=timeout):
             return True
         return False
 
