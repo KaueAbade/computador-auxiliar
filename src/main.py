@@ -21,29 +21,33 @@ def main():
             else:
                 break
 
-        camera = Camera(CameraDevice.NETWORK, connection_string="127.0.0.1:5600")
-        print("Câmera estabelecida com a camera via %s" % CameraDevice.NETWORK.value)
-
-        
+        camera = Camera(CameraDevice.GSTREAMER, connection_string="127.0.0.1:5600")
+        print("Câmera estabelecida com a camera via %s" % CameraDevice.GSTREAMER.value)
 
         print("Drone armado e no modo GUIDED. Decolando...")
         drone.takeoff(altitude_decolagem)
-        await_altitude(drone, altitude_decolagem)
+
+        drone.slew_gimbal(-90, 0)  # Aponta o gimbal para baixo
+
+        await_altitude(drone, altitude_decolagem, timeout=30)
         print("Drone decolou até %.2f metros." % altitude_decolagem)
 
+        array_to_image(camera.capture_array(), "captura.jpg")
+        print("Imagem capturada e salva como 'captura.jpg'.")
+
         drone.goto_local(100, 100)
+        drone.slew_gimbal(0, 0)  # Retorna o gimbal para a posição original
         print("Comando de movimento enviado. Aguardando o drone atingir a posição...")
 
-        time.sleep(10)
+        sleep(10)  # Aguarda um tempo para o drone começar a se mover
         print("Pare!!!")
         drone.stop()
-        time.sleep(10)
-        
+
         while not drone.is_stopped():
             time.sleep(0.5)
-            
-        print("Drone atingiu a posição. Mantendo a posição por 10 segundos...")
-        time.sleep(10)
+
+        array_to_image(camera.capture_array(), "captura_parada.jpg")
+        print("Imagem capturada após parada e salva como 'captura_parada.jpg'.")
 
         drone.return_to_launch()
         print("Comando de retorno enviado. Aguardando o drone retornar para a posição de decolagem...")
@@ -81,6 +85,10 @@ def await_altitude(drone, target_altitude, timeout):
         if math.isclose(altitude, target_altitude, abs_tol=tolerancia):
             return True
     return False
+
+def array_to_image(array, filename):
+    output_path = "./output/"
+    cv2.imwrite(output_path + filename, array)
 
 if __name__ == "__main__":
     main()
