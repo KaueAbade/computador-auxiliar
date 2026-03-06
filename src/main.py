@@ -5,7 +5,6 @@ import time
 
 altitude_decolagem = 5  # Altitude de decolagem em metros
 tolerancia = 0.5        # Tolerância para considerar que o drone atingiu uma posição (em metros)
-sleep_time = 2          # Tempo de espera em segundos
 
 def main():
     try:
@@ -22,18 +21,15 @@ def main():
             else:
                 break
 
-        # Conectar a câmera
         camera = Camera(CameraDevice.NETWORK, connection_string="127.0.0.1:5600")
         print("Câmera estabelecida com a camera via %s" % CameraDevice.NETWORK.value)
+
         
+
         print("Drone armado e no modo GUIDED. Decolando...")
         drone.takeoff(altitude_decolagem)
-        await_altitude(drone, altitude_decolagem, timeout=30)
+        await_altitude(drone, altitude_decolagem)
         print("Drone decolou até %.2f metros." % altitude_decolagem)
-        camera.capture_image("decolagem.jpg")
-
-        print("Mantendo a posicão por %i segundos..." % sleep_time)
-        time.sleep(sleep_time)
 
         drone.goto_local(100, 100)
         print("Comando de movimento enviado. Aguardando o drone atingir a posição...")
@@ -65,12 +61,14 @@ def main():
     except DroneError as e:
         print("Erro: %s" % e)
 
-        drone.land()
-        print("Comando de pouso de emergencia enviado. Aguardando o drone pousar...")
-        while not drone.is_landed(tolerance=0.5, timeout=30):
-            time.sleep(0.5)
-        
-        print("Drone pousou com sucesso.")
+        if drone.is_armed():
+            drone.land()
+            print("Comando de pouso de emergencia enviado. Aguardando o drone pousar...")
+            while not drone.is_landed(tolerance=0.5, timeout=30):
+                time.sleep(0.5)
+            print("Drone pousou com sucesso.")
+        else:
+            print("Drone já desarmado, pouso de emergência não necessário.")
 
     drone.disarm()
     print("Drone desarmado. Conexão encerrada.")
