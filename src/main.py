@@ -2,13 +2,14 @@ from modules.drone import *
 from modules.camera import *
 import math
 import time
+import os
 
 altitude_decolagem = 5  # Altitude de decolagem em metros
-tolerancia = 0.5        # Tolerância para considerar que o drone atingiu uma posição (em metros)
+tolerancia = 0.5        # Tolerância para considerar que o drone atingiu uma posição em metros
 
 def main():
     try:
-        # Conectar o drone
+        # Conectando ao drone
         drone = Drone("tcp:127.0.0.1:5762")
         print("Conexão estabelecida com o drone via %s (system %u component %u)" % (drone.info.connection_string, drone.info.target_system, drone.info.target_component))
         while True:
@@ -19,36 +20,41 @@ def main():
                 print("Drone não armado. Tentando novamente...")
                 time.sleep(1)
             else:
+                print("Drone armado e no modo GUIDED.")
                 break
 
-        camera = Camera(CameraDevice.GSTREAMER, connection_string="127.0.0.1:5600")
-        print("Câmera estabelecida com a camera via %s" % CameraDevice.GSTREAMER.value)
+        # Conectando à câmera
+        while True:
+            try:
+                camera = Camera(CameraDevice.GSTREAMER, connection_string="127.0.0.1:5600")
+            except Exception as e:
+                print("Erro ao conectar à câmera: %s" % e)
+                time.sleep(1)
+            else:
+                print("Câmera estabelecida com a camera via %s" % CameraDevice.GSTREAMER.value)
+                break
 
-        print("Drone armado e no modo GUIDED. Decolando...")
+        # Aponta o gimbal para frente e decola até a altitude de decolagem
+        print("Iniciando sequência de voo...")
+        drone.slew_gimbal(-90, 0)  # -90 graus de pitch aponta o gimbal para frente
         drone.takeoff(altitude_decolagem)
 
-        drone.slew_gimbal(-90, 0)  # Aponta o gimbal para baixo
-
+        # Aguarda o drone atingir a altitude de decolagem e depois tira uma foto
         await_altitude(drone, altitude_decolagem, timeout=30)
-        print("Drone decolou até %.2f metros." % altitude_decolagem)
+        array_to_image(camera.capture_array(), "captura_frente.jpg")
+        print("Drone decolou até %.2f metros. Imagem capturada e salva como 'captura_frente.jpg'." % altitude_decolagem)
 
-        array_to_image(camera.capture_array(), "captura.jpg")
-        print("Imagem capturada e salva como 'captura.jpg'.")
+        # Movimenta o drone 10 metros em X e Y e aponta o gimbal para baixo
+        drone.goto_local(10, 10)
+        drone.slew_gimbal(0, 180)  # Aponta o gimbal para baixo
 
-        drone.goto_local(100, 100)
-        drone.slew_gimbal(0, 0)  # Retorna o gimbal para a posição original
-        print("Comando de movimento enviado. Aguardando o drone atingir a posição...")
-
-        sleep(10)  # Aguarda um tempo para o drone começar a se mover
-        print("Pare!!!")
-        drone.stop()
-
+        # Tira uma foto quando o drone atingir a posição alvo
         while not drone.is_stopped():
             time.sleep(0.5)
+        array_to_image(camera.capture_array(), "captura_baixo.jpg")
+        print("Drone se movimentou para a posição alvo. Imagem capturada e salva como 'captura_baixo.jpg'.")
 
-        array_to_image(camera.capture_array(), "captura_parada.jpg")
-        print("Imagem capturada após parada e salva como 'captura_parada.jpg'.")
-
+        # Retorna o drone para a posição de decolagem
         drone.return_to_launch()
         print("Comando de retorno enviado. Aguardando o drone retornar para a posição de decolagem...")
         while not drone.is_landed(tolerance=0.5, timeout=30):
@@ -87,8 +93,10 @@ def await_altitude(drone, target_altitude, timeout):
     return False
 
 def array_to_image(array, filename):
-    output_path = "./output/"
-    cv2.imwrite(output_path + filename, array)
+    output_folder = os.path.join(os.getcwd(), "output")
+    if not os.path.exists(output_folder):
+        os.makedirs(output_folder)
+    cv2.imwrite(os.path.join(output_folder, filename), array)
 
 if __name__ == "__main__":
     main()
